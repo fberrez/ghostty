@@ -68,6 +68,43 @@ class TerminalWindow: NSWindow {
         }
     }
 
+    /// LOCAL HACK (not upstreamable): a true filled tab background, driven by
+    /// the iTerm2 OSC 6 sequence. AppKit's native tab bar does not expose a
+    /// public API to set a tab's background color, so we reach into the private
+    /// `NSTabButton` view hierarchy and tint its layer. This is fragile across
+    /// macOS releases.
+    var tabBackgroundColor: NSColor? {
+        didSet {
+            guard tabBackgroundColor != oldValue else { return }
+            applyTabBackgroundColors()
+        }
+    }
+
+    /// Re-tint every tab button in this window's tab group from each window's
+    /// `tabBackgroundColor`. Dispatched async so AppKit has laid out the tab bar.
+    func applyTabBackgroundColors() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            // The visible tab bar is hosted by the main window of the group.
+            let host = self.tabGroup?.windows.first(where: { $0.isMainWindow })
+                ?? self.tabGroup?.windows.first
+                ?? self
+            let windows = self.tabbedWindows ?? [self]
+            let buttons = host.tabButtonsInVisualOrder()
+            guard buttons.count == windows.count else { return }
+            for (window, button) in zip(windows, buttons) {
+                button.wantsLayer = true
+                button.layer?.cornerRadius = 6
+                button.layer?.masksToBounds = true
+                if let color = (window as? TerminalWindow)?.tabBackgroundColor {
+                    button.layer?.backgroundColor = color.cgColor
+                } else {
+                    button.layer?.backgroundColor = nil
+                }
+            }
+        }
+    }
+
     // MARK: NSWindow Overrides
 
     override var toolbar: NSToolbar? {
@@ -200,6 +237,7 @@ class TerminalWindow: NSWindow {
     override func becomeKey() {
         super.becomeKey()
         resetZoomTabButton.contentTintColor = .controlAccentColor
+        applyTabBackgroundColors()
     }
 
     override func resignKey() {
@@ -219,6 +257,7 @@ class TerminalWindow: NSWindow {
             tabBarDidDisappear()
         }
         viewModel.isMainWindow = true
+        applyTabBackgroundColors()
     }
 
     override func resignMain() {

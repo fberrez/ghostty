@@ -1657,6 +1657,15 @@ extension Ghostty {
                 window.tabColor = v.reset
                     ? .none
                     : .nearest(red: v.r, green: v.g, blue: v.b)
+                // LOCAL HACK: also fill the whole tab background with the exact
+                // RGB (see TerminalWindow.tabBackgroundColor).
+                window.tabBackgroundColor = v.reset
+                    ? nil
+                    : NSColor(
+                        srgbRed: CGFloat(v.r) / 255.0,
+                        green: CGFloat(v.g) / 255.0,
+                        blue: CGFloat(v.b) / 255.0,
+                        alpha: 1.0)
                 return true
 
             default:
